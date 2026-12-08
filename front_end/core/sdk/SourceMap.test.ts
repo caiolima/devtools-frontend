@@ -1769,6 +1769,108 @@ describe('SourceMap', () => {
 
           assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 9, 0), 2, 6);
         });
+
+        it('falls back to the start of an empty range mapping', () => {
+          // The next mapping starts at the same generated position, so the range mapping
+          // covers nothing and only its start entry is left.
+          const sourceMap = createSourceMap(encodeSourceMap([
+            '0:4 => example.js:1:2 (range)',
+            '0:4 => example.js:5:0',
+          ]));
+
+          assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 2), 0, 4);
+          assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 5), 0, 4);
+        });
+
+        it('ignores the line a range mapping ends on if it covers nothing there', () => {
+          // The next mapping starts at generated 1:0, so the range mapping ends at original
+          // 2:0 and covers nothing on line 2.
+          const sourceMap = createSourceMap(encodeSourceMap([
+            '0:4 => example.js:1:2 (range)',
+            '1:0 => example.js:9:0',
+          ]));
+
+          assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 5), 0, 7);
+          assert.isNull(sourceMap.sourceLineMapping(sourceUrlExample, 2, 0));
+        });
+
+        it('snaps backward to the last column a range mapping covers on its last line', () => {
+          const sourceMap = createSourceMapWithRangeOverLines();
+
+          // The range mapping covers line 3 up to (but excluding) column 6.
+          assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 3, 10), 2, 5);
+        });
+
+        describe('with a range mapping and regular mappings on the same line', () => {
+          /*
+           * Original line 1 has a regular mapping at 1:0, a range mapping covering 1:4 up to
+           * (but excluding) 1:8, and, if requested, another regular mapping at
+           * `trailingColumn`.
+           */
+          function createSourceMapWithMixedLine(trailingColumn?: number) {
+            const mappings = [
+              '0:0 => example.js:1:0',
+              '0:2 => example.js:5:0',
+              '1:0 => example.js:1:4 (range)',
+              '1:4 => example.js:9:0',
+            ];
+            if (trailingColumn !== undefined) {
+              mappings.push(`2:0 => example.js:1:${trailingColumn}`);
+            }
+            return createSourceMap(encodeSourceMap(mappings));
+          }
+
+          it('prefers the range mapping when it gets closer to a column after both', () => {
+            const sourceMap = createSourceMapWithMixedLine();
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 20), 1, 3);
+          });
+
+          it('prefers the regular mapping when it gets closer to a column after both', () => {
+            const sourceMap = createSourceMapWithMixedLine(10);
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 20), 2, 0);
+          });
+
+          it('prefers the range mapping when it covers the column', () => {
+            const sourceMap = createSourceMapWithMixedLine(6);
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 5), 1, 1);
+          });
+
+          it('prefers a later range mapping over a preceding regular mapping', () => {
+            const sourceMap = createSourceMapWithMixedLine();
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 2), 1, 0);
+          });
+        });
+
+        describe('with several range mappings on the same line', () => {
+          it('picks the range mapping closest to the column', () => {
+            // Range mappings covering 1:0 up to 1:2 and 1:6 up to 1:8.
+            const sourceMap = createSourceMap(encodeSourceMap([
+              '0:0 => example.js:1:0 (range)',
+              '0:2 => example.js:5:0',
+              '1:0 => example.js:1:6 (range)',
+              '1:2 => example.js:9:0',
+            ]));
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 4), 1, 0);
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 20), 1, 1);
+          });
+
+          it('picks the first range mapping when overlapping ones map the column', () => {
+            // Two range mappings both covering 1:0 up to 1:10.
+            const sourceMap = createSourceMap(encodeSourceMap([
+              '0:0 => example.js:1:0 (range)',
+              '0:10 => example.js:5:0',
+              '1:0 => example.js:1:0 (range)',
+              '1:10 => example.js:9:0',
+            ]));
+
+            assertReverseMapping(sourceMap.sourceLineMapping(sourceUrlExample, 1, 3), 0, 3);
+          });
+        });
       });
 
       describe('findReverseEntries', () => {

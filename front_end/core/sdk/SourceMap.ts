@@ -489,9 +489,14 @@ export class SourceMap {
     if (!records) {
       return null;
     }
+    // Same approach as `#findCoveringRangeMappings`: everything before `index` starts on or
+    // before the line, and `maxEnd` stops the backwards walk once none of the remaining
+    // records reaches into the line.
+    let index = Platform.ArrayUtilities.upperBound(records, lineNumber, (line, record) => line - record.startLine);
     let best: SourceMapEntry|null = null;
-    for (const record of records) {
-      if (record.startLine > lineNumber) {
+    while (index > 0) {
+      const record = records[--index];
+      if (comparePositions(lineNumber, 0, record.maxEndLine, record.maxEndColumn) >= 0) {
         break;
       }
       const column = rangeMappingColumnOnLine(record, lineNumber, columnNumber);
@@ -499,7 +504,8 @@ export class SourceMap {
         continue;
       }
       const candidate = this.#reverseEntryForRangeMapping(record, lineNumber, column);
-      best = best === null ? candidate : betterSourceLineCandidate(best, candidate, columnNumber);
+      // `candidate` precedes `best` in start order, and goes first so that it wins ties.
+      best = best === null ? candidate : betterSourceLineCandidate(candidate, best, columnNumber);
     }
     return best;
   }
