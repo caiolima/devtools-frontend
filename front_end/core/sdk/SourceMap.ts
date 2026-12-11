@@ -1027,7 +1027,11 @@ export class SourceMap {
     for (const {record, intersection} of intersections) {
       const entry = mappings[record.mappingIndex];
       const start = interpolateGeneratedPosition(entry, intersection.startLine, intersection.startColumn);
-      const end = interpolateGeneratedPosition(entry, intersection.endLine, intersection.endColumn);
+      // The last range mapping runs up to the end of the source, so an unbounded query ends
+      // unbounded too, and that end must not be interpolated.
+      const end = intersection.endLine === UNBOUNDED ?
+          {lineNumber: UNBOUNDED, columnNumber: UNBOUNDED} :
+          interpolateGeneratedPosition(entry, intersection.endLine, intersection.endColumn);
       ranges.push(
           new TextUtils.TextRange.TextRange(start.lineNumber, start.columnNumber, end.lineNumber, end.columnNumber));
     }

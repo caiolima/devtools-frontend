@@ -2019,6 +2019,17 @@ describe('SourceMap', () => {
               sourceMap.reverseMapTextRanges(sourceUrlExample, new TextUtils.TextRange.TextRange(2, 0, 2, 4)),
               [new TextUtils.TextRange.TextRange(1, 0, 1, 4)]);
         });
+
+        it('keeps the end unbounded when an unbounded query meets the last range mapping', () => {
+          // The last entry is a range mapping, so it covers 1:2 up to the end of the source.
+          const sourceMap = createSourceMap(encodeSourceMap([
+            '0:4 => example.js:1:2 (range)',
+          ]));
+
+          assert.deepEqual(sourceMap.reverseMapTextRanges(
+                               sourceUrlExample, TextUtils.TextRange.TextRange.createUnboundedFromLocation(1, 5)),
+                           [new TextUtils.TextRange.TextRange(0, 7, 2 ** 31 - 1, 2 ** 31 - 1)]);
+        });
       });
     });
 
