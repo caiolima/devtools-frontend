@@ -446,14 +446,14 @@ export class CompilerScriptMapping implements DebuggerSourceMapping {
       if (ranges.length === 0) {
         continue;
       }
-      // A range mapping that reaches until the end of the generated code reaches until the
-      // end of the original source, which we only know if the source map embeds it.
-      const content = sourceMap.embeddedContentByURL(uiSourceCode.url());
-      const lastLineOfSource = content !== null ? new TextUtils.Text.Text(content).lineCount() - 1 : null;
       for (const {startLine, endLine, endColumn} of ranges) {
         let lastLine = endLine;
         if (lastLine === SDK.SourceMap.UNBOUNDED) {
-          lastLine = lastLineOfSource ?? startLine;
+          // A range mapping that reaches until the end of the generated code reaches until the
+          // end of the original source, which we only know if the source map embeds it. Only
+          // the last mapping can be unbounded, so this scans the content at most once.
+          const content = sourceMap.embeddedContentByURL(uiSourceCode.url());
+          lastLine = content !== null ? new TextUtils.Text.Text(content).lineCount() - 1 : startLine;
         } else if (endColumn === 0) {
           // The end is exclusive, so a range ending in column 0 stops short of its end line.
           lastLine -= 1;
