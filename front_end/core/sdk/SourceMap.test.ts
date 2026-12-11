@@ -1242,6 +1242,19 @@ describe('SourceMap', () => {
       assert.deepEqual(exampleRanges[0], new TextRange(0, 0, 9, 9));
     });
 
+    it('does not include a mapping on an earlier line just because its column is smaller', () => {
+      const sourceMap = new SourceMap(compiledUrl, sourceMapJsonUrl, encodeSourceMap([
+                                        '0:0 => example.js:0:0',
+                                        '0:4 => example.js:1:2',
+                                        '0:8 => example.js:3:0',
+                                      ]),
+                                      new Common.Console.Console());
+
+      // The mapping for 1:2 covers the queried range, while the one for 0:0 ends at 1:2.
+      const exampleRanges = sourceMap.reverseMapTextRanges(sourceUrlExample, new TextRange(2, 0, 2, 3));
+      assert.deepEqual(exampleRanges, [new TextRange(0, 4, 0, 8)]);
+    });
+
     it('correctly handles exact range matches', () => {
       const sourceMap = new SourceMap(compiledUrl, sourceMapJsonUrl, encodeSourceMap([
                                         '0:0 => example.js:0:0',
@@ -2018,6 +2031,18 @@ describe('SourceMap', () => {
           assert.deepEqual(
               sourceMap.reverseMapTextRanges(sourceUrlExample, new TextUtils.TextRange.TextRange(2, 0, 2, 4)),
               [new TextUtils.TextRange.TextRange(1, 0, 1, 4)]);
+        });
+
+        it('does not include a regular mapping that ends where a later-line range mapping starts', () => {
+          // The regular mapping covers 0:0 up to 1:2, and the range mapping covers 1:2 onwards.
+          const sourceMap = createSourceMap(encodeSourceMap([
+            '0:0 => example.js:0:0',
+            '0:4 => example.js:1:2 (range)',
+          ]));
+
+          assert.deepEqual(
+              sourceMap.reverseMapTextRanges(sourceUrlExample, new TextUtils.TextRange.TextRange(2, 0, 2, 3)),
+              [new TextUtils.TextRange.TextRange(1, 0, 1, 3)]);
         });
 
         it('keeps the end unbounded when an unbounded query meets the last range mapping', () => {

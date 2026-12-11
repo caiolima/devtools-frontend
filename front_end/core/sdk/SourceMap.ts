@@ -993,8 +993,9 @@ export class SourceMap {
     // of the reverse mappings table, we just take the last entry and report that.
     while (startReverseIndex === reverseMappings.length ||
            startReverseIndex > 0 &&
-               (mappings[reverseMappings[startReverseIndex]].sourceLineNumber > textRange.startLine ||
-                mappings[reverseMappings[startReverseIndex]].sourceColumnNumber > textRange.startColumn)) {
+               comparePositions(mappings[reverseMappings[startReverseIndex]].sourceLineNumber,
+                                mappings[reverseMappings[startReverseIndex]].sourceColumnNumber, textRange.startLine,
+                                textRange.startColumn) > 0) {
       startReverseIndex--;
     }
 
