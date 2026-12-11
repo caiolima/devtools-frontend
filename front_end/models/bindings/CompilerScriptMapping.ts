@@ -446,24 +446,49 @@ export class CompilerScriptMapping implements DebuggerSourceMapping {
       if (ranges.length === 0) {
         continue;
       }
-      for (const {startLine, endLine, endColumn} of ranges) {
-        let lastLine = endLine;
-        if (lastLine === SDK.SourceMap.UNBOUNDED) {
-          // A range mapping that reaches until the end of the generated code reaches until the
-          // end of the original source, which we only know if the source map embeds it. Only
-          // the last mapping can be unbounded, so this scans the content at most once.
-          const content = sourceMap.embeddedContentByURL(uiSourceCode.url());
-          lastLine = content !== null ? new TextUtils.Text.Text(content).lineCount() - 1 : startLine;
-        } else if (endColumn === 0) {
-          // The end is exclusive, so a range ending in column 0 stops short of its end line.
-          lastLine -= 1;
+      for (const range of ranges) {
+        const {startLine} = range;
+        let {endLine, endColumn} = range;
+        if (endLine === SDK.SourceMap.UNBOUNDED) {
+          // Only the last mapping can be unbounded, so this runs at most once per source map.
+          ({lineNumber: endLine, columnNumber: endColumn} =
+               this.#endOfTrailingRangeMapping(sourceMap, uiSourceCode.url()) ??
+               {lineNumber: startLine, columnNumber: SDK.SourceMap.UNBOUNDED});
         }
+        // The end is exclusive, so a range ending in column 0 stops short of its end line.
+        const lastLine = endColumn === 0 ? endLine - 1 : endLine;
         for (let line = startLine; line <= lastLine; ++line) {
           mappedLines.add(line);
         }
       }
     }
     return mappedLines;
+  }
+
+  /**
+   * A range mapping that reaches until the end of the generated code has no end in the source
+   * map itself.
+   *
+   * @returns where that range mapping ends in the original source identified by the
+   *          {@link sourceURL}: where the end of the generated script maps to if the script is
+   *          known, otherwise the end of the source if the {@link sourceMap} embeds it, otherwise
+   *          `null`.
+   */
+  #endOfTrailingRangeMapping(sourceMap: SDK.SourceMap.SourceMap, sourceURL: Platform.DevToolsPath.UrlString):
+      {lineNumber: number, columnNumber: number}|null {
+    const script = this.#sourceMapManager.clientForSourceMap(sourceMap);
+    if (script) {
+      const end = script.rawLocationToRelativeLocation({lineNumber: script.endLine, columnNumber: script.endColumn});
+      const entry = sourceMap.findEntry(end.lineNumber, end.columnNumber);
+      if (entry?.isRangeMapping && entry.sourceURL === sourceURL) {
+        return {lineNumber: entry.sourceLineNumber, columnNumber: entry.sourceColumnNumber};
+      }
+    }
+    const content = sourceMap.embeddedContentByURL(sourceURL);
+    if (content !== null) {
+      return {lineNumber: new TextUtils.Text.Text(content).lineCount() - 1, columnNumber: SDK.SourceMap.UNBOUNDED};
+    }
+    return null;
   }
 
   /**
